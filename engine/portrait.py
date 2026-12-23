@@ -1,7 +1,8 @@
-"""Portrait Studio: solve on the neutral T head, export native GNM Head topology."""
+"""Portrait Studio: solve the neutral GNM Head identity from the photos, export its native topology."""
 from pathlib import Path
 import json
 import sys
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -16,20 +17,24 @@ from portrait_surface import bake_ears
 
 
 def fit_shape(head):
-    # Body and Head have different identity coefficients. Only transfer the
-    # measured offsets at corresponding vertices, never a vector of coefficients.
-    neutral = body.Body()
-    t_pose = neutral.vertices(np.zeros_like(neutral.prior))
-    solved, report = head.shape(neutral, t_pose)
+    # The identity comes from GNM Head itself, so no body mesh is involved. The
+    # influence setting blends it with the mean head.
     template, groups, tri, _ = head.surface
-    base = template.astype(float)
-    result = base + (solved[head.mapping] - t_pose[head.mapping]).astype(float)
+    result = template.astype(float)
+    report = dict(percent=head.percent, earDetail=head.detail)
     if head.percent or head.detail:
-        # The cut of the neck in Head differs from the shoulder junction in
-        # Body. Recheck the mapped offsets against the actual export triangles.
-        from identity import _protect
-        fixed, minimum = _protect(base, result, tri)
-        report['nativeGuard'] = dict(protectedTriangles=fixed, minProjectedAreaRatio=minimum)
+        from profile_symmetry import frame, refine_ears, select_side
+        side, report['profile'] = select_side(head, result * 1000.) if not head.views else (
+            head.selection['selected'], head.selection)
+        if head.percent:
+            solved, report['face'] = head.neutral()
+            result += (solved - result) * (head.percent / 100.)
+            report['face'].update(percent=head.percent, detection=head.detections)
+        normal, origin = frame(result * 1000., template * 1000., groups, head.mirror)
+        report['profile'].update(planeNormal=normal.tolist(), offsetMm=float(origin))
+        if head.detail:
+            head.mapping = np.arange(len(template))
+            refine_ears(head, SimpleNamespace(tri=tri), result, side, normal, head.mirror, report)
     if not np.isfinite(result).all():
         raise face.InputError('얼굴 정점 위치를 확인할 수 없습니다.')
     return result.astype('f'), report

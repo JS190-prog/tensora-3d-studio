@@ -14,6 +14,14 @@ else:
 _CHECKPOINT = _ROOT / "prediction/v4_0/landmarks/head/edge_xxs"
 
 
+def _precise():
+    # The large checkpoint places the outline, skull and neck of a profile far
+    # better, but takes about half a minute per photo on the CPU. It is used once
+    # per job, so it is not kept: it holds more than a gigabyte.
+    from gnm.prediction.predictors import landmarks
+    return landmarks.LandmarkModel.from_custom_dir(str(_CHECKPOINT.parent / "vit_large"), accelerator="cpu")
+
+
 @lru_cache(maxsize=1)
 def _load():
     # A directory-only loader avoids invoking model discovery or download code.
@@ -76,7 +84,7 @@ def _check(slot, shape, points, sigma, template, groups, info):
     return None
 
 
-def detect(slot, rgb, uncertainty=None):
+def detect(slot, rgb, uncertainty=None, precise=False):
     """Return 729 source-pixel xy estimates or None, plus JSON-safe diagnostics."""
     info = dict(model="GNM Head v4 GLR edge_xxs", detected=False)
 
@@ -97,6 +105,9 @@ def detect(slot, rgb, uncertainty=None):
         if not np.isfinite(box.confidence) or box.confidence < .955:
             return skip("low_confidence")
         info["confidence"] = float(box.confidence)
+        if precise:
+            model = _precise()
+            info["model"] = "GNM Head v4 GLR vit_large"
         prediction = model.predict_from_image(image, roi=model.roi_from_box(box), refinement_steps=0)
         points = np.asarray(prediction.image_coordinates[0], dtype=float)
         sigma = np.asarray(prediction.image_sigmas[0], dtype=float).reshape(len(points), -1).max(1)

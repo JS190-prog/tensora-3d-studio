@@ -430,6 +430,8 @@
   "정면 사진의 GNM 추적점 번호가 일치하지 않습니다.": ["Landmark IDs in the front photo do not match.", "正面のGNM追跡点番号が一致しません。", "正面照的 GNM 特征点编号不匹配。"],
   "얼굴 기준점과 모델이 일치하지 않습니다.": ["Face landmarks do not match the model.", "顔の基準点とモデルが一致しません。", "面部特征点与模型不匹配。"],
   "귀와 형상 설정에 필요한 측면 사진이 없습니다.": ["Add the profiles needed for ear and face fitting.", "耳と顔の設定に必要な側面写真がありません。", "缺少耳部和脸型拟合所需的侧面照。"],
+  "기준 측면 정밀 추적": ["Tracking the reference profile in detail", "基準側面を精密に追跡中", "正在精细追踪参考侧面"],
+  "정면과 측면에서 얼굴 형상 계산": ["Solving the face shape from the front and profile", "正面と側面から顔の形状を計算中", "正在根据正面和侧面计算脸部形状"],
   "얼굴 형상 기준 측면과 GNM 729개 추적점 확인": ["Checking the profile and 729 landmarks", "基準側面と729点を確認中", "正在检查参考侧面和 729 个特征点"],
   "귀 보정 좌표를 확인해 주세요.": ["Check the ear adjustment coordinates.", "耳の補正座標を確認してください。", "请检查耳部校正坐标。"],
   "유효한 얼굴 표면 색상이 없습니다.": ["No usable face surface colors found.", "有効な顔の表面色がありません。", "未找到有效的面部表面颜色。"],

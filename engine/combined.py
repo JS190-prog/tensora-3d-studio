@@ -27,7 +27,7 @@ def portrait(job, *, standalone=False):
             face.fit_portrait(folder,photo.convert('RGB'),fit,distance)
     if not face.cache_valid(folder,fit,distance):
         raise face.InputError("얼굴 기준점 저장 결과를 확인할 수 없습니다.")
-    return Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),opts.get('profileSide','auto'), standalone=standalone)
+    return Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),opts.get('profileSide','auto'), standalone=standalone, distance=distance)
 
 def restrict_ear(slot,photo,points,weight,template,ears):
     """A profile's visible ear must not also be projected on the skull behind it."""
@@ -58,7 +58,7 @@ def restrict_ear(slot,photo,points,weight,template,ears):
             points[ear]+=np.clip(shift,[-.42,-.16],[.42,.16])*extent
 
 class Portrait:
-    def __init__(self,folder,fit,percent=0,detail=False,profile_side='auto', *, standalone=False):
+    def __init__(self,folder,fit,percent=0,detail=False,profile_side='auto', *, standalone=False, distance=face.CAMERA_CM):
         if type(percent) is not int or not 0<=percent<=100 or type(detail) is not bool:
             raise face.InputError('얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
         if profile_side not in ('auto','2','6'):
@@ -88,6 +88,14 @@ class Portrait:
                     raise face.InputError('정면 사진의 GNM 추적점 번호가 일치하지 않습니다.')
             if not np.array_equal(tri,d['faces']) or not np.isfinite(self.pt).all():
                 raise face.InputError("얼굴 기준점과 모델이 일치하지 않습니다.")
+        self.surface=template,groups,tri,None
+        self.profiles={}
+        self.side_points={}
+        self.side_sigma={}
+        self.detections={}
+        self.views={}
+        if standalone and percent:
+            vertices=self.fit_views(folder,fit,distance*10.)
         self.vertices=vertices
         self.ear_delta=np.zeros_like(vertices,dtype=float)
         front=cv2.imdecode(np.fromfile(fit/'source.png',np.uint8),1)
@@ -108,10 +116,6 @@ class Portrait:
         front_tex=body_views.pad_colors(front,cv2.erode(fg,np.ones((3,3),'uint8')))
         self.cameras=[(front_tex,self.pt,alpha)]
         self.scores={}
-        self.profiles={}
-        self.side_points={}
-        self.side_sigma={}
-        self.detections={}
         self.slots=[0]
         for slot in (2,4,6):
             if standalone and not (folder/f'view{slot}.png').is_file():
@@ -126,7 +130,7 @@ class Portrait:
             self.slots.append(slot)
             fit2,photo=face_views.capture(folder,slot,shell)
             if ((self.percent or detail) and slot in (2,6) and
-                    profile_side in ('auto',str(slot))):
+                    profile_side in ('auto',str(slot)) and str(slot) not in self.detections):
                 from side_tracks import detect
                 progress(40,"얼굴 형상 기준 측면과 GNM 729개 추적점 확인")
                 self.profiles[slot]=photo
@@ -135,7 +139,7 @@ class Portrait:
             lift=shell.top-shell.xyz[:,1]
             u=fit2['centre']+fit2['scale']*(shell.xyz@fit2['axis']+fit2['tilt']*(lift-105.))
             v=fit2['y'][0]+fit2['scale']*(lift-shell.depth[0])
-            points=np.column_stack((u,v))
+            points=self.views[slot][1].copy() if slot in self.views else np.column_stack((u,v))
             restrict_ear(slot,photo,points,weight,template,groups['ears'])
             if detail and slot in (2,6):
                 from ear_detail import refine
@@ -156,6 +160,62 @@ class Portrait:
         if detail:
             from portrait_surface import profile_border
             self.ear_border=profile_border(self)
+
+    def fit_views(self,folder,fit,distance):
+        """Solve one identity from the front photo and the reference profile (face mode)."""
+        import views_fit
+        from side_tracks import detect
+        from profile_symmetry import select_side
+        lens=json.loads((fit/'fit.json').read_text('utf8'))
+        size=lens['width'],lens['height']
+        focal=.5*max(size)/np.tan(np.radians(lens['fov_degrees'])/2)
+        photos,found={},{}
+        for slot in (2,6):
+            if not (folder/f'view{slot}.png').is_file():continue
+            progress(40,"얼굴 형상 기준 측면과 GNM 729개 추적점 확인")
+            photos[slot]=face_views.read_photo(folder/f'view{slot}.png',slot)[:2]
+            points,info=detect(slot,photos[slot][0],self.side_sigma)
+            found[slot]=points
+            if self.profile_side in ('auto',str(slot)):
+                self.profiles[slot]=photos[slot]
+                self.side_points[slot],self.detections[str(slot)]=points,info
+        template=self.surface[0].astype(float)*1000.
+        side,self.selection=select_side(self,template)
+        model=views_fit.Model()
+        views={0:views_fit.view_front(model,self.observed,size,focal)}
+        def lateral(slot,points):
+            return views_fit.view_side(model,slot,points,self.side_sigma[slot],photos[slot][1],distance)
+        if side:
+            progress(43,"기준 측면 정밀 추적")
+            points,info=detect(side,photos[side][0],self.side_sigma,precise=True)
+            if points is not None:
+                found[side],self.side_points[side],self.detections[str(side)]=points,points,info
+            views[side]=lateral(side,found[side])
+        progress(48,"정면과 측면에서 얼굴 형상 계산")
+        theta=views_fit.solve(model,list(views.values()))
+        # The other profile gets a camera for its colours, never a vote on the shape.
+        for slot,points in found.items():
+            if points is not None and slot not in views:
+                views[slot]=lateral(slot,points)
+                views_fit.solve(model,[views[slot]],theta)
+        self.solution=model,theta,views
+        posed=model.shape(theta)
+        for slot,view in views.items():
+            mask=photos[slot][1] if slot else views_fit.foreground(cv2.imdecode(np.fromfile(fit/'source.png',np.uint8),1))
+            self.views[slot]=(view,view.project(model,posed,model.neck).astype('f'),
+                              views_fit.coverage(view,model,posed,mask))
+        # The frontal fit stays the reference for the features of the face. Only
+        # the neck follows the pose that the photos agree on.
+        low=(model.neck*self.surface[1]['skin'])[:,None].astype('f')
+        self.pt=self.pt*(1-low)+self.views[0][1]*low
+        return (posed/1000.).astype('f')
+
+    def neutral(self):
+        """The solved identity without expression, left and right matched (metres)."""
+        model,theta,views=self.solution
+        delta=model.shape(theta[:model.count])-model.template
+        delta=.5*(delta+delta[self.mirror]*[-1.,1.,1.])
+        return (model.template+delta)/1000.,model.report(theta,views)
 
     def shape(self,model,v):
         from portrait_surface import apply_shape
@@ -188,6 +248,10 @@ class Portrait:
         front[groups['ears']]=0.
         front[core]=1.
         aux=np.column_stack([c[2] for c in self.cameras[1:]])
+        for slot,(_,_,shown) in self.views.items():
+            # A solved camera places the photo exactly, so visibility decides.
+            if slot:aux[:,slot//2-1]=shown
+            else:front=np.where(core,front,front*ramp(shown,.05,.45))
         ear=groups['ears']
         aux[ear,1]=0.
         for col,sign in ((0,1),(2,-1)):
@@ -197,7 +261,7 @@ class Portrait:
         # Do not project the outer end of a second eyebrow across the temple.
         # Missing samples are filled along the scalp, never from the T image.
         temple=ramp(y,.264,.286)*(1-ramp(y,.321,.341))*ramp(z,.029,.052)
-        aux[~ear]*=1-temple[~ear,None]
+        if not self.views:aux[~ear]*=1-temple[~ear,None]
         aux=aux**2
         tot=aux.sum(1)
         aux/=np.maximum(tot[:,None],1e-10)
@@ -207,7 +271,16 @@ class Portrait:
         front=np.where((tot<1e-5)&(front>.15),1.,front)
         other=aux*((1-front)*reliability)[:,None]
         weights=np.column_stack((front,other))
-        if self.percent or self.detail:
+        if self.views:
+            # Each view has its own neck pose here, so the jaw and neck can keep
+            # their photographed colour. Weigh the photos by what they show.
+            low=1-ramp(y,.190,.232)
+            seen=np.zeros_like(weights)
+            for slot,(_,_,shown) in self.views.items():seen[:,slot//2]=shown**2
+            total=seen.sum(1)
+            seen*=(ramp(np.sqrt(total),.04,.35)/np.maximum(total,1.e-10))[:,None]
+            weights+=low[:,None]*(seen-weights)
+        elif self.percent or self.detail:
             # Under the jaw the frontal silhouette can otherwise duplicate the
             # chin across the neck. Keep measured colour on front-facing skin.
             facing=body.normals(self.vertices.astype(float),tri)[:,2]

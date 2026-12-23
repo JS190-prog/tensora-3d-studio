@@ -171,7 +171,8 @@ def packed_glb(vertices, faces, uv, groups, normals, skin, eyes, cornea, texture
         mesh = trimesh.Trimesh(vertices=vertices[idx], faces=inv.reshape(-1, 3),
                                vertex_normals=normals[idx], process=False)
         if name == "Corneal surface":
-            coat = PBRMaterial(name="Clear cornea", baseColorFactor=[249, 251, 255, 19],
+            # Clear means no colour of its own: a white film turns dark irises grey.
+            coat = PBRMaterial(name="Clear cornea", baseColorFactor=[0, 0, 0, 19],
                                metallicFactor=0., roughnessFactor=.14, alphaMode="BLEND", doubleSided=False)
             mesh.visual = TextureVisuals(material=coat)
         elif projection is not None:
