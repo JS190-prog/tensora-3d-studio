@@ -240,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Chest','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Front-Size','X-Studio-Views','X-Studio-Settings')):
+                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Chest','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Distance','X-Front-Size','X-Studio-Views','X-Studio-Settings')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -263,6 +263,11 @@ class Handler(BaseHTTPRequestHandler):
                 if (not re.fullmatch(r'0|[1-9][0-9]?|100',identity) or ears not in ('0','1')
                         or (not (combined or portrait) and ('X-Studio-Identity' in self.headers or 'X-Studio-Ears' in self.headers))):
                     return self.error(400,'얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
+                distance=self.headers.get('X-Studio-Distance')
+                if distance is not None:
+                    if not (combined or portrait) or not re.fullmatch(r'[1-9][0-9]{1,3}',distance):
+                        return self.error(400,'촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+                    distance=int(distance)
                 try:cut=int(self.headers.get('X-Front-Size',''))
                 except ValueError:return self.error(400)
                 if mode not in ('face','body','combined','portrait') or not 0<cut<=min(n,pipe.LIMIT):
@@ -297,8 +302,8 @@ class Handler(BaseHTTPRequestHandler):
                             views.append(b[start:start+size])
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',
-                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest))
-                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest))
+                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,distance=distance))
+                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,distance=distance))
                 finally:s.slots.release()
             rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal)',u)
             if rig:

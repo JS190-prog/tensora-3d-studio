@@ -177,7 +177,7 @@ class Review:
                 stats=dict(r['stats'])
                 (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
                 new={k:r[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
-                                      'profileSide','settings','chest','skinFill','auto') if k in r}
+                                      'profileSide','distance','settings','chest','skinFill','auto') if k in r}
                 revision=a['revision']+1
                 new.update(id=key,created=time.time(),status='done',progress=100,stats=stats,compare=True,
                            editOf=r['id'],editInfo=dict(changes=d['changes'],revision=revision,**info))

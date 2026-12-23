@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image, ImageStat, UnidentifiedImageError
 
-from runtime import ROOT, GLR
+from runtime import ROOT, GLR, CAMERA_CM
 NO_FACE = "얼굴을 찾지 못했습니다. 눈과 턱이 선명하게 보이는 한 사람의 정면 사진을 올려 주세요."
 
 
@@ -65,15 +65,16 @@ def digest(file):
 
 
 CACHE_FILES = ("source.png", "geometry.npz", "fit.json")
-CACHE_VERSION = "GNM-Head-v4-portrait-1"
+CACHE_VERSION = "GNM-Head-v4-portrait-2"  # 2: the fit depends on the camera distance
 
 
-def cache_valid(job, fit):
+def cache_valid(job, fit, distance=CAMERA_CM):
     try:
         if fit.resolve().parent != job or not fit.is_dir():
             return False
         manifest = json.loads((fit / "manifest.json").read_text("utf-8"))
-        if manifest["version"] != CACHE_VERSION or manifest["front"] != digest(job / "front.png"):
+        if (manifest["version"] != CACHE_VERSION or manifest["front"] != digest(job / "front.png")
+                or manifest["distance"] != distance):
             return False
         return all((fit / name).resolve().parent == fit and
                    manifest["artifacts"][name] == digest(fit / name) for name in CACHE_FILES)
@@ -81,19 +82,19 @@ def cache_valid(job, fit):
         return False
 
 
-def save_fit(job, scratch, fit):
+def save_fit(job, scratch, fit, distance):
     if fit.resolve().parent != job or fit.is_symlink():
         raise InputError("기준 얼굴의 저장 경로가 올바르지 않습니다.")
     fit.mkdir(exist_ok=True)
     # Use atomic replacement, never modify the contents of linked cache files.
-    metadata = {"version": CACHE_VERSION, "front": digest(job / "front.png"),
+    metadata = {"version": CACHE_VERSION, "front": digest(job / "front.png"), "distance": distance,
                 "artifacts": {name: digest(scratch / name) for name in CACHE_FILES}}
     (scratch / "manifest.json").write_text(json.dumps(metadata), encoding="utf-8")
     for name in (*CACHE_FILES, "manifest.json"):
         os.replace(scratch / name, fit / name)
 
 
-def fit_portrait(job, image, fit):
+def fit_portrait(job, image, fit, distance=CAMERA_CM):
     progress(10, "얼굴 위치와 구도 확인 중")
     import fit_one as gnm
 
@@ -118,8 +119,8 @@ def fit_portrait(job, image, fit):
                 elif parts[0] == "Solved":
                     progress(86, "얼굴 메시 구성 중")
 
-            gnm.fit(scratch / "source.png", scratch, stage)
-            save_fit(job, scratch, fit)
+            gnm.fit(scratch / "source.png", scratch, stage, distance / 100)
+            save_fit(job, scratch, fit, distance)
 
 
 def run(job):

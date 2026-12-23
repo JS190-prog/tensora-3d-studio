@@ -454,7 +454,8 @@ on('create',async()=>{
   'Content-Type':'application/octet-stream','X-Front-Size':String(files[0].size),
   'X-Studio-Mode':dual?'combined':'portrait','X-Studio-Auto':$('#autoCheck').checked?'1':'0',
   'X-Studio-Identity':$('#identityRange').value,'X-Studio-Ears':$('#earCheck').checked?'1':'0',
-  'X-Studio-Profile':$('#profileSide').value
+  'X-Studio-Profile':$('#profileSide').value,
+  'X-Studio-Distance':String(Math.min(1000,Math.max(20,Math.round(+$('#distanceInput').value)||200)))
  };
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';

@@ -16,6 +16,10 @@
 
 TENSORA 3D Studio modification: read local checkpoints only, run the single-image
 fitter, and retain only geometry and fit statistics for texture export.
+
+Community fork modification (camera-distance): the field of view is derived from
+the camera distance and the size of the detected face instead of the fixed 53
+degrees of the upstream example, which describes a camera about 0.3 m away.
 """
 import hashlib
 import json
@@ -35,7 +39,6 @@ from gnm.prediction.fitter.processors import gmr as gmr_processor
 from gnm.prediction.fitter.processors import intrinsics
 from gnm.prediction.fitter.processors import landmark_weights
 from gnm.prediction.fitter.processors import landmarks as landmarks_processor
-from gnm.prediction.fitter.processors import pipeline as pipeline_module
 from gnm.prediction.fitter.processors import pnp_initializer
 from gnm.prediction.fitter.scenarios import collection_builder
 from gnm.prediction.fitter.scenarios import presets
@@ -47,7 +50,24 @@ from gnm.shape import gnm_jax
 from gnm.shape import gnm_numpy
 
 
-def fit(image_path, dest, log):
+DISTANCE = 2.0  # metres between camera and face when the job does not say
+
+
+def view_angle(points, mean, side, distance):
+    """Field of view in degrees of a `side` px wide image taken `distance` m away.
+
+    Pinhole camera: focal length in px = px per metre at the face x distance. The
+    px per metre come from the spread of the 729 detected landmarks (`points`, px)
+    against the spread of the same landmarks on the mean head (`mean`, metres, x
+    and y only: the front photo faces the camera).
+    """
+    def spread(xy):
+        return float(np.sqrt(((xy - xy.mean(0)) ** 2).sum(1).mean()))
+    focal = spread(points) / spread(mean[:, :2]) * distance
+    return float(np.degrees(2 * np.arctan(.5 * side / focal)))
+
+
+def fit(image_path, dest, log, distance=DISTANCE):
     sample = sample_data_loader.load_sample(str(image_path))
     if sample.scenario != scenario.Scenario.SINGLE_PERSON_IMAGE:
         raise ValueError("Expected one portrait image")
@@ -80,27 +100,39 @@ def fit(image_path, dest, log):
         losses=face_losses.build_face_loss(gnm_np=gnm_np),
         verbose=False,
     )
-    pipeline = pipeline_module.ProcessorPipeline(
-        processors=(
-            # builder.processors[0] loads the input image first.
-            builder.processors[0],
-            box_processor.IndependentImageBoxProcessor(detector=detector),
-            landmarks_processor.DenseLandmarksProcessor(
-                model=landmark_model, refinement_steps=0
-            ),
-            # *builder.processors[1:] seeds default GNM and camera parameters.
-            *builder.processors[1:],
-            landmark_weights.OutOfFrameWeightsProcessor(),
-            intrinsics.IntrinsicsFromImageSizeProcessor(),
-            gmr_processor.GMRProcessor(model=gmr_model, gnm_np=gnm_np),
-            pnp_initializer.GNMPnPInitializer(gnm_np=gnm_np),
-            fitter,
-        )
+    lens = {}
+
+    def camera():
+        # Built when the pipeline reaches it: the landmarks are known by then.
+        mean = forward.landmark_fitting_forward(params, obs, gnm_jnp=gnm_jnp)
+        mean = np.asarray(mean.landmarks_3d).reshape(-1, 3)
+        angle = view_angle(points, mean, max(width, height), distance)
+        if not 1 < angle < 120:
+            raise ValueError("Invalid camera distance")
+        lens.update(distance_m=float(distance), fov_degrees=angle)
+        return intrinsics.IntrinsicsFromImageSizeProcessor(fov_degrees=angle)
+
+    steps = (
+        # builder.processors[0] loads the input image first.
+        builder.processors[0],
+        box_processor.IndependentImageBoxProcessor(detector=detector),
+        landmarks_processor.DenseLandmarksProcessor(
+            model=landmark_model, refinement_steps=0
+        ),
+        # *builder.processors[1:] seeds default GNM and camera parameters.
+        *builder.processors[1:],
+        landmark_weights.OutOfFrameWeightsProcessor(),
+        camera,
+        gmr_processor.GMRProcessor(model=gmr_model, gnm_np=gnm_np),
+        pnp_initializer.GNMPnPInitializer(gnm_np=gnm_np),
+        fitter,
     )
 
     obs = collection_module.Collection()
     params = parameters_module.FittingParameters()
-    for proc in pipeline:
+    for proc in steps:
+        if proc is camera:
+            proc = camera()
         log("Running", type(proc).__name__)
         obs, params = proc.process(obs, params)
         if isinstance(proc, landmarks_processor.DenseLandmarksProcessor):
@@ -143,6 +175,6 @@ def fit(image_path, dest, log):
         landmarks=len(points), vertices=len(verts), triangles=len(faces),
         before_median_px=float(np.median(np.linalg.norm(pre - points, axis=1))),
         median_px=float(np.median(err)), p90_px=float(np.percentile(err, 90)),
-        max_px=float(err.max()), unit="metres (estimated)",
+        max_px=float(err.max()), unit="metres (estimated)", **lens,
     )
     (dest / "fit.json").write_text(json.dumps(summary, allow_nan=False), encoding="utf-8")

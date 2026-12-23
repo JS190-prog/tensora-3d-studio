@@ -14,6 +14,10 @@ BODY = SHAPES / "gnm_body.npz"
 HEAD = SHAPES / "gnm_head.npz"
 GLR = PREDICTION / "landmarks" / "head"
 GMR = PREDICTION / "gmr" / "head" / "vit_large"
+# Camera to face distance of the front photo in cm (community fork): the default
+# and the range a job may ask for. A phone held at arm's length is about 50.
+CAMERA_CM = 200
+CAMERA_RANGE = (20, 1000)
 
 
 def head_to_body(models=MODELS):

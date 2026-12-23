@@ -8,7 +8,7 @@ import sys
 # Pins use LF endings so Windows checkouts preserve the same review boundary.
 PINNED = {
     "presets/expressions.json": "59cc0bcec3acb5ad4046e5eabb591a4a7c46730f30c618bb872144122512753f",
-    "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
+    "engine/fit_one.py": "8864ca0ca4d23af0fbe6a8c7038e9beb690c776566663d46860cc775718ace65",
     "mcp/server.mjs": "f4a5a6905adc8c4394197361af8102840a146c7b027e11492fadaebb71c867fc",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
     "static/viewport/index.js": "63b27fea5d4942103c62afd9b7d3053bacb2b9427f73c677b4c49ffc27f9ac67",
@@ -25,7 +25,7 @@ ASSETS = {
 }
 REQUIRED = set("""
     .github/cla.mjs .github/cla.test.mjs .github/pull_request_template.md .github/workflows/cla.yml
-    LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md
+    LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md FORK.md
     index.html docs/landing.css docs/landing.js docs/media/example-c/photos.zip
     README.md README.ko.md CONTRIBUTING.md requirements.txt package.json build.mjs
     studio.py pipeline.py review.py rig_service.py setup_models.py Start-TENSORA-3D-Studio.cmd Start-GNM-Studio.cmd

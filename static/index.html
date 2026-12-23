@@ -104,6 +104,11 @@
   <p id="profileHint">정면과 한쪽 옆모습으로 좌우 형상을 대칭으로 맞춥니다. 자동은 추적이 더 안정적인 쪽을 고릅니다.</p>
   <p id="profileResult" role="status" hidden></p>
   <p id="profileLegacy" hidden>기존 결과는 유지됩니다. 다시 생성할 때는 양쪽 옆모습 중 한쪽만 기준으로 삼아 형상이 달라질 수 있습니다.</p>
+  <div class="profileChoice">
+   <label for="distanceInput">정면 사진 촬영 거리(cm)</label>
+   <input id="distanceInput" type="number" min="20" max="1000" step="10" value="200" inputmode="numeric" aria-describedby="distanceHint identityTiming">
+  </div>
+  <p id="distanceHint">카메라와 얼굴 사이의 거리입니다. 가까이서 찍은 사진일수록 원근 왜곡을 더 많이 걷어 냅니다. 팔을 뻗어 찍은 셀카는 50 안팎, 인물 사진이나 망원 구도로 생성한 이미지는 200 안팎입니다.</p>
   <div class="autoBlock">
    <label><input id="earCheck" type="checkbox" checked aria-describedby="earHint identityTiming">귀 정밀 보정</label>
    <p id="earHint">반영률과 별개로 기준 측면의 귀 굴곡을 양쪽에 대칭으로 적용합니다. 귀 텍스처는 각 방향 사진을 그대로 사용합니다.</p>

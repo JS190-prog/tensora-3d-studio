@@ -1,5 +1,7 @@
 # TENSORA 3D Studio 1.0 by CHIEFLEE
 
+> 비공식 커뮤니티 포크입니다. 원작자가 보증하는 판이 아닙니다. 바뀐 내용은 [FORK.md](FORK.md)에 있습니다. 아래 다운로드 링크는 원본입니다.
+
 [프로그램 ZIP 다운로드](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows 설치](#설치) · [English](README.md)
 
 압축을 푼 폴더에서 **index.html**을 열면 메인 소개 페이지와 데모를 볼 수 있습니다.

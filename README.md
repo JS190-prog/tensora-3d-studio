@@ -1,5 +1,7 @@
 # TENSORA 3D Studio 1.0 by CHIEFLEE
 
+> Unofficial community fork, not endorsed by the original authors. What it changes: [FORK.md](FORK.md). The download link below is the original.
+
 [Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows setup](#setup) · [한국어](README.ko.md)
 
 Open **index.html** from the extracted folder for the interactive tour.

@@ -1,7 +1,7 @@
 """Bake four portrait cameras into the body with optional local shape transfer."""
 from pathlib import Path
 import json, sys
-from runtime import HEAD, head_to_body
+from runtime import HEAD, head_to_body, CAMERA_RANGE
 import cv2
 import numpy as np
 from PIL import Image
@@ -17,13 +17,16 @@ def portrait(job, *, standalone=False):
         raise face.InputError("얼굴 사진 저장 경로를 확인해 주세요.")
     fit=folder/'fit'
     face.progress=lambda p,label:progress(3+int(.40*p),label)
-    if not face.cache_valid(folder,fit):
-        with Image.open(folder/'front.png') as photo:
-            face.fit_portrait(folder,photo.convert('RGB'),fit)
-    if not face.cache_valid(folder,fit):
-        raise face.InputError("얼굴 기준점 저장 결과를 확인할 수 없습니다.")
     config=job/'portrait.json'
     opts=json.loads(config.read_text('utf8')) if config.is_file() else {}
+    distance=opts.get('distance',face.CAMERA_CM)
+    if type(distance) is not int or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]:
+        raise face.InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+    if not face.cache_valid(folder,fit,distance):
+        with Image.open(folder/'front.png') as photo:
+            face.fit_portrait(folder,photo.convert('RGB'),fit,distance)
+    if not face.cache_valid(folder,fit,distance):
+        raise face.InputError("얼굴 기준점 저장 결과를 확인할 수 없습니다.")
     return Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),opts.get('profileSide','auto'), standalone=standalone)
 
 def restrict_ear(slot,photo,points,weight,template,ears):
