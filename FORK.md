@@ -39,4 +39,6 @@ Modified files: `engine/combined.py`, `engine/portrait.py`, `engine/side_tracks.
 - The clear cornea of the full-body GLB has no white base colour any more, like the face GLB.
 - Changing only the camera distance of a finished head now offers to create it again, and opening a job from the history restores its camera distance, like the other face settings.
 
+Checked with photos rendered from one known head at 0.4, 0.8, 2 and 5 m (front, back and two profiles, 1254 px). Mean vertex error on the face at the true distance: 1.9, 1.9, 1.5 and 1.6 mm, of which about 1 mm is shape and the rest overall size, which photos cannot show. With the default 200 cm: 3.2, 1.1, 1.5 and 2.2 mm. The default therefore stays; only photos taken at arm's length need their real distance.
+
 Modified files: `engine/combined.py`, `engine/views_fit.py`, `engine/body.py`, `static/app.js`, `static/inspector.js`, `FORK.md`.
