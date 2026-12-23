@@ -41,6 +41,12 @@ class Model:
     def shape(self, weights):
         return self.template + self.basis[:, :, :len(weights)]@weights
 
+    def nod(self, xyz, angle):
+        """Turn the neck about the left-right axis through the head joint (radians)."""
+        p = xyz-self.pivot
+        turned = Rotation.from_rotvec([angle, 0., 0.]).apply(p)
+        return self.pivot+p+self.neck[:, None]*(turned-p)
+
     def report(self, theta, views):
         """JSON-safe summary. Distances in millimetres on the face."""
         ids, posed = indices(), self.shape(theta)
@@ -99,7 +105,10 @@ def orientation(view, model, xyz, faces):
 
 
 def coverage(view, model, xyz, mask):
-    """How well the photo shows each skin vertex, 0 to 1: facing, not hidden, inside the outline."""
+    """How well the photo shows each skin vertex, 0 to 1: facing, not hidden, inside the outline.
+
+    Also returns how far the vertex turns to the camera (1: straight).
+    """
     from portrait_surface import visibility
     faces = model.tri[model.groups['skin_exterior'][model.tri].all(1)]
     p, _, toward = orientation(view, model, xyz, faces)
@@ -119,7 +128,7 @@ def coverage(view, model, xyz, mask):
     count = np.maximum(np.bincount(a, minlength=len(xyz)), 1)
     for _ in range(4):
         seen = np.minimum(seen, np.bincount(a, seen[b], len(xyz))/count)
-    return seen
+    return seen, toward
 
 
 def rim(view, model, xyz, skin, faces):

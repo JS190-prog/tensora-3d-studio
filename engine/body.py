@@ -493,7 +493,8 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         if name=="Corneal surface":
             # GNM includes a closed outer shell over the pupil and iris.
             material["alphaMode"] = "BLEND"
-            surface.update(baseColorFactor=[.95,.98,1.,.07],roughnessFactor=.14)
+            # Clear means no colour of its own: a white film turns dark irises grey.
+            surface.update(baseColorFactor=[0.,0.,0.,.07],roughnessFactor=.14)
         else:
             surface["baseColorTexture"] = dict(index=0)
         doc["materials"].append(material)

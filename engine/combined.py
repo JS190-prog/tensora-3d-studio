@@ -203,7 +203,7 @@ class Portrait:
         for slot,view in views.items():
             mask=photos[slot][1] if slot else views_fit.foreground(cv2.imdecode(np.fromfile(fit/'source.png',np.uint8),1))
             self.views[slot]=(view,view.project(model,posed,model.neck).astype('f'),
-                              views_fit.coverage(view,model,posed,mask))
+                              *views_fit.coverage(view,model,posed,mask))
         # The frontal fit stays the reference for the features of the face. Only
         # the neck follows the pose that the photos agree on.
         low=(model.neck*self.surface[1]['skin'])[:,None].astype('f')
@@ -211,11 +211,19 @@ class Portrait:
         return (posed/1000.).astype('f')
 
     def neutral(self):
-        """The solved identity without expression, left and right matched (metres)."""
+        """The solved identity without expression, left and right matched (metres).
+
+        GNM Head's own zero pose pushes the neck forward. Carry the nod of the neck
+        that the front and the reference profile agree on; the head stays in place,
+        so expressions and the face do not move.
+        """
         model,theta,views=self.solution
         delta=model.shape(theta[:model.count])-model.template
         delta=.5*(delta+delta[self.mirror]*[-1.,1.,1.])
-        return (model.template+delta)/1000.,model.report(theta,views)
+        nod=np.mean([views[slot].pose[6] for slot in views if slot in (0,self.selection['selected'])])
+        report=model.report(theta,views)
+        report['neckNodDeg']=round(float(np.degrees(nod)),2)
+        return model.nod(model.template+delta,nod)/1000.,report
 
     def shape(self,model,v):
         from portrait_surface import apply_shape
@@ -248,7 +256,7 @@ class Portrait:
         front[groups['ears']]=0.
         front[core]=1.
         aux=np.column_stack([c[2] for c in self.cameras[1:]])
-        for slot,(_,_,shown) in self.views.items():
+        for slot,(_,_,shown,_) in self.views.items():
             # A solved camera places the photo exactly, so visibility decides.
             if slot:aux[:,slot//2-1]=shown
             else:front=np.where(core,front,front*ramp(shown,.05,.45))
@@ -276,7 +284,7 @@ class Portrait:
             # their photographed colour. Weigh the photos by what they show.
             low=1-ramp(y,.190,.232)
             seen=np.zeros_like(weights)
-            for slot,(_,_,shown) in self.views.items():seen[:,slot//2]=shown**2
+            for slot,(_,_,shown,_) in self.views.items():seen[:,slot//2]=shown**2
             total=seen.sum(1)
             seen*=(ramp(np.sqrt(total),.04,.35)/np.maximum(total,1.e-10))[:,None]
             weights+=low[:,None]*(seen-weights)
@@ -292,10 +300,12 @@ class Portrait:
             weights*=1-jaw[:,None]
         visible=weights.sum(1)
         good=active&(visible>.60)
+        pixels=[cv2.remap(img,uv.astype('f')[:,None,:],None,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)[:,0].astype(float)
+                for img,uv,_ in self.cameras]
+        gain,cast=self.level(pixels,active) if self.views else (np.ones_like(weights),np.zeros((len(x),4,3)))
         colors=np.zeros((len(x),3),np.float64)
-        for j,(img,uv,_) in enumerate(self.cameras):
-            px=cv2.remap(img,uv.astype('f')[:,None,:],None,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)[:,0]
-            colors+=weights[:,j,None]*px
+        for j,px in enumerate(pixels):
+            colors+=weights[:,j,None]*(gain[:,j,None]*px+cast[:,j])
         colors/=np.maximum(visible[:,None],1e-10)
         # Harmonic extension on connected head skin. Unlike nearest UV padding,
         # this cannot copy an eyelid into the temple across an atlas cut.
@@ -332,7 +342,38 @@ class Portrait:
                            frontCoreMin=float(weights[core&active,0].min()),
                            interpolatedVertices=int(np.count_nonzero(active&(fill>.01))),
                            weightError=float(np.max(abs(neck+fill+weights.sum(1)-1))))
-        return weights,neck,colors*fill[:,None]
+        return weights*gain,neck,colors*fill[:,None]+(weights[:,:,None]*cast).sum(1)
+
+    def level(self,pixels,active):
+        """Brightness factor and colour offset per vertex and photo that hide where photos meet.
+
+        Skin darkens towards the outline of every photo. Compare the broad tone of
+        each photo with the photo that faces the skin best; its detail stays as is.
+        """
+        from scipy.sparse import coo_matrix,diags
+        from scipy.sparse.linalg import splu
+        tri=self.surface[2]
+        surface=tri[active[tri].all(1)]
+        a=surface.ravel();b=surface[:,[1,2,0]].ravel()
+        graph=coo_matrix((np.ones(len(a)),(a,b)),shape=(len(active),)*2).tocsr()
+        graph=((graph+graph.T)>0).astype(float)
+        smooth=diags(np.asarray(graph.sum(1)).ravel()+1.e-6)-graph
+        trust=np.zeros((len(active),len(pixels)))
+        for slot,(_,_,shown,facing) in self.views.items():trust[:,slot//2]=shown*np.maximum(facing,0.)**3
+        trust[:,2]=self.cameras[2][2]
+        trust*=active[:,None]
+        used=np.flatnonzero(trust.max(0)>.1)
+        tone=np.zeros((*trust.shape,3))
+        for j in used:
+            solve=splu((diags(trust[:,j]+1.e-6)+4.*smooth).tocsc()).solve
+            tone[:,j]=solve(trust[:,j,None]*pixels[j])
+        share=(trust**2+1.e-9)[:,:,None]
+        best=(share*tone)[:,used].sum(1)/share[:,used].sum(1)
+        gain,cast=np.ones_like(trust),np.zeros_like(tone)
+        for j in used:
+            gain[active,j]=np.clip(best.mean(1)/np.maximum(tone[:,j].mean(1),8.),.78,1.28)[active]
+            cast[active,j]=np.clip(best-gain[:,j,None]*tone[:,j],-14.,14.)[active]
+        return gain,cast
 
 
     def apply(self,model,src,uv,faces,texture):

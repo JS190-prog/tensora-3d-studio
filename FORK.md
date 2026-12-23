@@ -30,3 +30,11 @@ In face mode the original moves the mean head by a few bounded millimetres towar
 Measured on one made-up test face (front and two profiles, 1254 px), original solve and then this one: front landmarks 6.6 to 2.8 px on average, along the jaw 23.0 to 4.7 px; jaw width 18% too wide to 1% too wide; outline of the chin in the two profiles 3.8 and 4.0 mm off to 2.7 and 2.5 mm. The combined body and head mode keeps the original solve and gives the same result as before.
 
 Modified files: `engine/combined.py`, `engine/portrait.py`, `engine/side_tracks.py`, `engine/face_texture.py`, `static/i18n.js`, `tools/check-distribution.py`, `FORK.md`. New file: `engine/views_fit.py`.
+
+### Colour bands, neck pose and body cornea (branch `head-fit-checks`)
+
+- The front photo of a face usually darkens where the skin turns away from the camera, while the profile photo sees the same skin head on. Where the texture switched from one to the other, a faint vertical band stayed on the cheek and forehead. The photos now share one broad tone where they overlap (gain 0.78 to 1.28, colour offset up to 14 of 255); fine detail stays untouched. Face mode only.
+- The zero pose of GNM Head pushes the neck forward. The export now carries the forward and backward tilt of the neck that the front photo and the reference profile agree on. The head stays in place, so the face, expressions and skeleton do not move. The influence setting blends the tilt together with the shape. `portraitShape.face` reports it as `neckNodDeg`.
+- The clear cornea of the full-body GLB has no white base colour any more, like the face GLB.
+
+Modified files: `engine/combined.py`, `engine/views_fit.py`, `engine/body.py`, `FORK.md`.
