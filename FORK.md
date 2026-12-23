@@ -34,7 +34,9 @@ Modified files: `engine/combined.py`, `engine/portrait.py`, `engine/side_tracks.
 ### Colour bands, neck pose and body cornea (branch `head-fit-checks`)
 
 - The front photo of a face usually darkens where the skin turns away from the camera, while the profile photo sees the same skin head on. Where the texture switched from one to the other, a faint vertical band stayed on the cheek and forehead. The photos now share one broad tone where they overlap (gain 0.78 to 1.28, colour offset up to 14 of 255); fine detail stays untouched. Face mode only.
-- The zero pose of GNM Head pushes the neck forward. The export now carries the forward and backward tilt of the neck that the front photo and the reference profile agree on. The head stays in place, so the face, expressions and skeleton do not move. The influence setting blends the tilt together with the shape. `portraitShape.face` reports it as `neckNodDeg`.
+- The scalp and the tail of the eyebrows also take their colour from the photo that faces them best. Before, the front photo kept the brow tail, where it only grazes the skin, and the side photos kept the top of the forehead, which showed as pale streaks. Face mode only.
+- The zero pose of GNM Head pushes the neck forward. The export now carries the forward or backward tilt of the neck in the reference profile. Without a side photo the zero pose stays, because a front photo cannot show the tilt. The head stays in place, so the face, expressions and skeleton do not move. The influence setting blends the tilt together with the shape. `portraitShape.face` reports it as `neckNodDeg`.
 - The clear cornea of the full-body GLB has no white base colour any more, like the face GLB.
+- Changing only the camera distance of a finished head now offers to create it again, and opening a job from the history restores its camera distance, like the other face settings.
 
-Modified files: `engine/combined.py`, `engine/views_fit.py`, `engine/body.py`, `FORK.md`.
+Modified files: `engine/combined.py`, `engine/views_fit.py`, `engine/body.py`, `static/app.js`, `static/inspector.js`, `FORK.md`.

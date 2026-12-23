@@ -78,6 +78,7 @@ function restoreShape(nextMode,record,reset=false){
  $('#identityRange').value=shape?(record.identity??0):100;
  earWanted=!shape||(record.portrait&&![2,6].every(i=>record.views?.includes(i)))||record.earDetail===true;
  $('#profileSide').value=shape?(record.profileSide??'auto'):'auto';
+ $('#distanceInput').value=shape?(record.distance??200):200;
 }
 $('#earCheck').addEventListener('change',()=>{earWanted=$('#earCheck').checked});
 function shapeInputs(face){

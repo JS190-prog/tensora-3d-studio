@@ -214,13 +214,14 @@ class Portrait:
         """The solved identity without expression, left and right matched (metres).
 
         GNM Head's own zero pose pushes the neck forward. Carry the nod of the neck
-        that the front and the reference profile agree on; the head stays in place,
-        so expressions and the face do not move.
+        in the reference profile; the head stays in place, so expressions and the
+        face do not move. A front photo alone cannot show the nod.
         """
         model,theta,views=self.solution
         delta=model.shape(theta[:model.count])-model.template
         delta=.5*(delta+delta[self.mirror]*[-1.,1.,1.])
-        nod=np.mean([views[slot].pose[6] for slot in views if slot in (0,self.selection['selected'])])
+        side=self.selection['selected']
+        nod=views[side].pose[6] if side else 0.
         report=model.report(theta,views)
         report['neckNodDeg']=round(float(np.degrees(nod)),2)
         return model.nod(model.template+delta,nod)/1000.,report
@@ -281,13 +282,16 @@ class Portrait:
         weights=np.column_stack((front,other))
         if self.views:
             # Each view has its own neck pose here, so the jaw and neck can keep
-            # their photographed colour. Weigh the photos by what they show.
-            low=1-ramp(y,.190,.232)
+            # their photographed colour. Weigh the photos by what they show. The
+            # same goes for the scalp and for the tail of the eyebrows, which the
+            # front photo only grazes.
+            free=np.maximum(1-ramp(y,.190,.232),ramp(y,.334,.352))
+            free=np.maximum(free,ramp(y,.284,.294)*ramp(abs(x),.046,.054))
             seen=np.zeros_like(weights)
             for slot,(_,_,shown,_) in self.views.items():seen[:,slot//2]=shown**2
             total=seen.sum(1)
             seen*=(ramp(np.sqrt(total),.04,.35)/np.maximum(total,1.e-10))[:,None]
-            weights+=low[:,None]*(seen-weights)
+            weights+=free[:,None]*(seen-weights)
         elif self.percent or self.detail:
             # Under the jaw the frontal silhouette can otherwise duplicate the
             # chin across the neck. Keep measured colour on front-facing skin.
